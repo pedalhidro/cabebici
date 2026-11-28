@@ -70,7 +70,10 @@ O app é uma SPA de rotas de hash, invisíveis pra buscadores. O backend
 serve o mesmo grafo como HTML de verdade — ficha por empresa
 (`/empresa/<slug>`, com resumo em texto dos relatos e JSON-LD
 schema.org), ranking por modal (`/onibus`, `/aviao`, `/trem`,
-`/barca`), `sitemap.xml`, `robots.txt` e `llms.txt`. Os IRIs
+`/barca`), `sitemap.xml`, `robots.txt` e `llms.txt`, mais dois espelhos
+do grafo vivo pra quem não lê RDF: `/data/reviews.json` e
+`/llms-full.txt` (uma tabela Markdown com todas as empresas + os
+relatos). Os IRIs
 (`id.pedalhidrografi.co/levabici/…`) dereferenciam por content
 negotiation: Turtle pra máquina, página pra gente.
 

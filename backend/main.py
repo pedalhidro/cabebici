@@ -33,7 +33,7 @@ Rotas:
   GET  /onibus|aviao|trem|barca → ranking SSR por modal
   GET  /avaliacao/<slug>      → Turtle (conneg) | 303 pro cartão na ficha
   GET  /terms                 → vocab (Turtle) | 303 /data/vocab.ttl
-  GET  /sitemap.xml, /robots.txt, /llms.txt
+  GET  /sitemap.xml, /robots.txt, /llms.txt, /llms-full.txt, /data/reviews.json
   GET  /mapa-onibus/          → o mapa dos ônibus rodoviários (danlessa/
                                 onibus, trazido no deploy pra mapa-onibus/)
   GET  /mapa-onibus/data/levabici-links.ttl
@@ -782,6 +782,7 @@ def _page(title, desc, canonical, jsonld_blocks, body, base, noindex=False):
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="alternate" type="text/turtle" href="/data/reviews.ttl" title="Grafo RDF completo (Turtle)">
+<link rel="alternate" type="application/json" href="/data/reviews.json" title="Empresas e avaliações (JSON)">
 <meta property="og:title" content="{_esc(title)}">
 <meta property="og:description" content="{_esc(desc)}">
 <meta property="og:type" content="website">
@@ -796,7 +797,8 @@ def _page(title, desc, canonical, jsonld_blocks, body, base, noindex=False):
 <footer class="about"><p><a href="/">ranking completo</a> ·
 {" · ".join(f'<a href="/{slug}">{_esc(prep)}</a>' for slug, prep in MODE_PAGES.values())} ·
 <a href="/data/reviews.ttl">dados abertos (Turtle/RDF)</a> ·
-<a href="/llms.txt">llms.txt</a></p>
+<a href="/data/reviews.json">JSON</a> ·
+<a href="/llms.txt">llms.txt</a> · <a href="/llms-full.txt">llms-full.txt</a></p>
 {_SIBLINGS_HTML}</footer>
 </section></main>
 </body>
@@ -1085,6 +1087,10 @@ def llms_txt():
         "",
         f"- [Grafo completo (Turtle)]({base}/data/reviews.ttl): todas as",
         "  empresas e avaliações em RDF, vocabulário schema.org + PROV-O",
+        f"- [Tudo em JSON]({base}/data/reviews.json): as empresas com nota, resumo",
+        "  das respostas e todas as avaliações — o mesmo grafo, sem parser de RDF",
+        f"- [Tudo em um Markdown só]({base}/llms-full.txt): tabela de todas as",
+        "  empresas (nota, respostas, valor pago) e os relatos de cada uma",
         f"- [Ontologia]({base}/data/vocab.ttl) e [shapes SHACL]({base}/data/shapes.ttl)",
         f"- [Mapa dos ônibus rodoviários do Brasil]({base}{MAP_PATH}): as linhas de cada",
         "  empresa, com as estradas coloridas pela nota do levabici",
@@ -1104,6 +1110,140 @@ def llms_txt():
             f"{_fmt_score(c['score'])}/5 em {_n(n, 'avaliação', 'avaliações')}"
         )
     return Response("\n".join(lines) + "\n", content_type="text/plain; charset=utf-8")
+
+
+# ---------------------------------------------------------------- espelhos pra máquinas
+# O mesmo grafo vivo em dois formatos que agente/LLM lê sem parser de RDF:
+# JSON (por empresa, com as avaliações) e um Markdown único com a tabela de
+# todas as empresas. Derivados do mesmo _companies_summary das páginas SSR —
+# nunca do arquivo-semente do repo.
+
+def _review_public(r, base):
+    return {
+        "id": r["slug"],
+        "url": f"{base}/avaliacao/{r['slug']}",
+        "score": r["score"],
+        "trip_date": r["date"],
+        "from": r["from"],
+        "to": r["to"],
+        "text": r["body"],
+        "author": r["author"] or ANON,
+        "source": r["source"],
+        "published": r["published"],
+        "amount_paid_brl": r["paid"],
+        "answers": [{"question": q, "answer": a} for _, q, a, _ in r["answers"]],
+        "photos": r["photos"],
+    }
+
+
+@app.get("/data/reviews.json")
+def reviews_json():
+    g, rdflib = _live_graph()
+    base = _public_base()
+    companies = _companies_summary(g, rdflib)
+    payload = {
+        "name": "levabici",
+        "description": "Avaliações comunitárias de transporte de bicicletas em "
+                       "transporte coletivo no Brasil (ônibus rodoviário, avião, "
+                       "trem, barca). Nota de amigabilidade à bici de 1 a 5.",
+        "url": f"{base}/",
+        "source": f"{base}/data/reviews.ttl",
+        "updated": max((c["updated"] for c in companies if c["updated"]), default=None),
+        "company_count": len(companies),
+        "review_count": sum(len(c["reviews"]) for c in companies),
+        "companies": [{
+            "slug": c["slug"],
+            "name": c["name"],
+            "alternate_names": c["alt_names"],
+            "mode": c["mode"],
+            "url": f"{base}/empresa/{c['slug']}",
+            "iri": c["iri"],
+            "score": c["score"],
+            "review_count": len(c["reviews"]),
+            "community_score": c["community_score"],
+            "community_review_count": len(c["community"]),
+            "trip_period": _period(c["reviews"]),
+            "amount_paid": _paid_summary(c["reviews"]),
+            "answers": [{"question": q, "summary": a}
+                        for q, a in _answer_summary(c["reviews"])],
+            "updated": c["updated"],
+            "reviews": [_review_public(r, base) for r in c["reviews"]],
+        } for c in companies],
+    }
+    return Response(_json.dumps(payload, ensure_ascii=False, indent=1),
+                    content_type="application/json; charset=utf-8",
+                    headers={"Cache-Control": "no-cache"})
+
+
+def _md_cell(text):
+    """Texto do grafo dentro de uma célula de tabela Markdown."""
+    return " ".join(str(text or "").split()).replace("|", "\\|")
+
+
+@app.get("/llms-full.txt")
+def llms_full_txt():
+    g, rdflib = _live_graph()
+    base = _public_base()
+    companies = _companies_summary(g, rdflib)
+    labels, _ = _vocab(rdflib)
+    questions = [(p, labels.get(LB + p, p)) for p in _QUESTION_PROPS]
+    total = sum(len(c["reviews"]) for c in companies)
+    lines = [
+        "# levabici — todas as empresas e avaliações",
+        "",
+        "> Levar bicicleta no transporte coletivo no Brasil: a nota de",
+        "> amigabilidade à bici (1 a 5, média das avaliações) de cada empresa",
+        "> de ônibus rodoviário, avião, trem e barca, o que os relatos dizem e",
+        "> os relatos em si. Gerado do grafo vivo a cada pedido.",
+        "",
+        f"{total} avaliações sobre {len(companies)} empresas. As avaliações contam o",
+        "que aconteceu com quem viajou; a prática pode variar de uma viagem pra",
+        "outra. Relatos com fonte vêm do WikiVoyage (CC BY-SA 4.0).",
+        "",
+        f"Versões: [resumo]({base}/llms.txt) · [JSON]({base}/data/reviews.json) · "
+        f"[RDF/Turtle]({base}/data/reviews.ttl)",
+        "",
+        "## Todas as empresas",
+        "",
+        "| Empresa | Modal | Nota | Avaliações | Viagens | "
+        + " | ".join(q[:1].upper() + q[1:] for _, q in questions) + " | Valor pago |",
+        "|---|---|---|---|---|" + "---|" * (len(questions) + 1),
+    ]
+    for c in companies:
+        answers = {}
+        for prop, _ in questions:
+            counts = {}
+            for r in c["reviews"]:
+                for p, _ql, al, o in r["answers"]:
+                    if p == prop:
+                        counts[(o, al)] = counts.get((o, al), 0) + 1
+            answers[prop] = " · ".join(f"{al} ({n})" for (_, al), n in sorted(counts.items()))
+        lines.append(
+            f"| [{_md_cell(c['name'])}]({base}/empresa/{c['slug']}) | {c['mode']} | "
+            f"{_fmt_score(c['score'])} | {len(c['reviews'])} | "
+            f"{_md_cell(_period(c['reviews']) or '')} | "
+            + " | ".join(_md_cell(answers[p]) for p, _ in questions)
+            + f" | {_md_cell(_paid_summary(c['reviews']) or '')} |")
+    lines += ["", "Nas colunas de perguntas, o número entre parênteses é a "
+              "quantidade de relatos com aquela resposta.", "",
+              "## Relatos por empresa", ""]
+    for c in companies:
+        lines += [f"### {c['name']} ({c['mode']}) — nota {_fmt_score(c['score'])}/5",
+                  "", f"{base}/empresa/{c['slug']}", ""]
+        for r in c["reviews"]:
+            head = [f"nota {r['score']}/5" if r["score"] is not None else "sem nota"]
+            if r["date"]:
+                head.append(r["date"])
+            if r["from"] or r["to"]:
+                head.append(f"{r['from'] or '?'} → {r['to'] or '?'}")
+            if r["paid"] is not None:
+                head.append(f"pagou {_brl(r['paid'])}")
+            head.append("fonte: WikiVoyage" if r["source"] else (r["author"] or ANON))
+            body = " ".join((r["body"] or "").split())
+            lines.append("- " + " · ".join(head) + (f": {body}" if body else ""))
+        lines.append("")
+    return Response("\n".join(lines) + "\n", content_type="text/plain; charset=utf-8",
+                    headers={"Cache-Control": "no-cache"})
 
 
 # ---------------------------------------------------------------- mapa dos ônibus
