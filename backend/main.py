@@ -385,7 +385,7 @@ def cors_preflight(_):
 # /empresa/<slug> e rankings por modal (/onibus, /aviao, /trem, /barca),
 # com resumo em TEXTO dos relatos (é o que buscadores e o AI Mode do
 # Google citam), JSON-LD, sitemap, robots.txt, llms.txt e um ranking em
-# <noscript> na home. Os IRIs de id.pedalhidrografi.co/levabici/… caem
+# #ssr-home na home. Os IRIs de id.pedalhidrografi.co/levabici/… caem
 # aqui (303 da Cloudflare → amora → este serviço) e respondem por
 # content negotiation: Turtle pra máquina, página pra gente.
 #
@@ -754,6 +754,19 @@ def _company_jsonld(c, base):
     return _jsonld(data)
 
 
+# Os outros apps do coletivo, com <a href> simples em toda página SSR: é o
+# caminho de descoberta entre eles pros buscadores. A mesma linha está no
+# rodapé do index.html (o app) — mudou aqui, mude lá.
+_SIBLINGS_HTML = (
+    '<p>Do <a href="https://pedalhidrografi.co/">Pedal Hidrográfico</a>: '
+    '<a href="https://amora.pedalhidrografi.co/">amora</a> (mapa dos passeios) · '
+    '<a href="https://cameratopo.pedalhidrografi.co/">Câmera Topográfica</a> · '
+    '<a href="https://simujaules.pedalhidrografi.co/">Simujaules</a> · '
+    '<a href="https://busao.bicisampa.info/">Bici Busão Sampa</a> '
+    '(ônibus e trens de São Paulo que levam bici)</p>'
+)
+
+
 def _page(title, desc, canonical, jsonld_blocks, body, base, noindex=False):
     scripts = "".join(f'<script type="application/ld+json">{b}</script>\n'
                       for b in jsonld_blocks)
@@ -783,7 +796,8 @@ def _page(title, desc, canonical, jsonld_blocks, body, base, noindex=False):
 <footer class="about"><p><a href="/">ranking completo</a> ·
 {" · ".join(f'<a href="/{slug}">{_esc(prep)}</a>' for slug, prep in MODE_PAGES.values())} ·
 <a href="/data/reviews.ttl">dados abertos (Turtle/RDF)</a> ·
-<a href="/llms.txt">llms.txt</a></p></footer>
+<a href="/llms.txt">llms.txt</a></p>
+{_SIBLINGS_HTML}</footer>
 </section></main>
 </body>
 </html>"""
@@ -1161,8 +1175,9 @@ def map_files(path="index.html"):
 
 @app.get("/")
 def index():
-    """index.html com o ranking injetado em <noscript> (crawlers e LLMs
-    sem JS leem conteúdo de verdade; o app substitui tudo no boot)."""
+    """index.html com o ranking injetado no bloco #ssr-home (crawlers e LLMs
+    sem JS leem conteúdo de verdade; com JS o bloco nasce escondido e o app
+    o remove no boot)."""
     html_text = (WEB / "index.html").read_text(encoding="utf-8")
     marker = "<!-- SSR:RANKING -->"
     if marker in html_text:
@@ -1187,7 +1202,7 @@ def static_files(path):
     if any(path.startswith(p) for p in BLOCKED_PREFIXES):
         abort(404)
     # o Worker da Cloudflare reescreve "/" → "/index.html" (convenção do
-    # amora); sem isto a home sairia estática, sem o ranking em <noscript>
+    # amora); sem isto a home sairia estática, sem o ranking do #ssr-home
     if path == "index.html":
         return index()
     return send_from_directory(WEB, path)

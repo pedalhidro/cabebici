@@ -718,3 +718,8 @@ input[type="file"] { font-size: 0.9rem; }
   .app-header { text-align: center; }
   #map { border-radius: 0; }
 }
+
+/* Ranking escrito pelo backend pra quem não roda JS (crawlers, LLMs). Com
+   JS o app desenha o dele: o bloco nasce escondido (.js vem do <head>). */
+.ssr-home { padding: 0 16px; }
+.js .ssr-home { display: none; }

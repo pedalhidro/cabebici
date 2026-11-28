@@ -13,13 +13,30 @@
 <meta property="og:url" content="https://levabici.pedalhidrografi.co/">
 <meta property="og:image" content="https://levabici.pedalhidrografi.co/icon-512.png">
 <script type="application/ld+json">
-{"@context": "https://schema.org", "@type": "WebSite",
- "name": "levabici",
- "url": "https://levabici.pedalhidrografi.co/",
- "description": "Avaliações comunitárias de transporte de bicicletas em transporte coletivo no Brasil — ônibus, avião, trem e barca.",
- "inLanguage": "pt-BR",
- "publisher": {"@type": "Organization", "name": "Pedal Hidrográfico", "url": "https://pedalhidrografi.co"}}
+{"@context": "https://schema.org", "@graph": [
+ {"@type": "WebSite", "@id": "https://levabici.pedalhidrografi.co/#website",
+  "name": "levabici",
+  "url": "https://levabici.pedalhidrografi.co/",
+  "description": "Avaliações comunitárias de transporte de bicicletas em transporte coletivo no Brasil — ônibus, avião, trem e barca.",
+  "inLanguage": "pt-BR",
+  "publisher": {"@type": "Organization", "name": "Pedal Hidrográfico", "url": "https://pedalhidrografi.co"}},
+ {"@type": "WebApplication", "@id": "https://levabici.pedalhidrografi.co/#app",
+  "name": "levabici",
+  "url": "https://levabici.pedalhidrografi.co/",
+  "description": "Avaliações comunitárias de transporte de bicicletas em transporte coletivo no Brasil — ônibus, avião, trem e barca.",
+  "applicationCategory": "Avaliações de transporte de bicicleta",
+  "operatingSystem": "Web",
+  "isAccessibleForFree": true,
+  "inLanguage": "pt-BR",
+  "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+  "isPartOf": {"@type": "WebSite", "@id": "https://pedalhidrografi.co/#website", "url": "https://pedalhidrografi.co/", "name": "Pedal Hidrográfico"},
+  "sameAs": ["https://github.com/pedalhidro/levabici"],
+  "creator": {"@type": "Organization", "name": "Pedal Hidrográfico", "url": "https://pedalhidrografi.co"}}
+]}
 </script>
+<!-- marca o <html> antes do primeiro paint: com JS, o bloco #ssr-home (o
+     ranking que o backend escreve pra quem não roda JS) nasce escondido -->
+<script>document.documentElement.classList.add('js');</script>
 <meta name="theme-color" content="#f9f9f7">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="favicon.ico" sizes="48x48">
@@ -33,19 +50,22 @@
 </head>
 <body>
 
-<!-- conteúdo pra agentes sem JS (crawlers, LLMs): o backend injeta o
-     ranking no marcador; navegadores com JS nunca veem este bloco -->
-<noscript>
-<!-- SSR:RANKING -->
-<p>Por modal: <a href="onibus">ônibus</a> · <a href="aviao">avião</a> ·
-<a href="trem">trem</a> · <a href="barca">barca</a></p>
-<p><a href="llms.txt">llms.txt</a> · <a href="data/reviews.ttl">dados abertos (Turtle/RDF)</a></p>
-</noscript>
-
 <header class="app-header">
   <h1><a href="#/">leva<span class="accent">·</span>bici</a></h1>
   <p class="tagline">a bici no transporte coletivo — conte como foi, veja onde rola</p>
 </header>
+
+<!-- conteúdo pra quem não roda JS (crawlers, LLMs): o backend injeta o
+     ranking no marcador. É um elemento de verdade, não <noscript>: buscador
+     que renderiza a página com JS não leva o <noscript> pra página
+     renderizada. Com JS, o .js do <html> esconde o bloco (style.css) e o
+     app.js o remove no boot. -->
+<section id="ssr-home" class="ssr-home">
+<!-- SSR:RANKING -->
+<p>Por modal: <a href="onibus">ônibus</a> · <a href="aviao">avião</a> ·
+<a href="trem">trem</a> · <a href="barca">barca</a></p>
+<p><a href="llms.txt">llms.txt</a> · <a href="data/reviews.ttl">dados abertos (Turtle/RDF)</a></p>
+</section>
 
 <main id="main">
 
@@ -80,6 +100,11 @@
       <p>Levar bicicleta — rankings por modal:
       <a href="onibus">no ônibus</a> · <a href="aviao">no avião</a> ·
       <a href="trem">no trem</a> · <a href="barca">na barca</a></p>
+      <p>Do <a href="https://pedalhidrografi.co/">Pedal Hidrográfico</a>:
+      <a href="https://amora.pedalhidrografi.co/">amora</a> (mapa dos passeios) ·
+      <a href="https://cameratopo.pedalhidrografi.co/">Câmera Topográfica</a> ·
+      <a href="https://simujaules.pedalhidrografi.co/">Simujaules</a> ·
+      <a href="https://busao.bicisampa.info/">Bici Busão Sampa</a> (ônibus e trens de São Paulo que levam bici)</p>
     </footer>
   </section>
 

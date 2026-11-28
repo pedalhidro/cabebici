@@ -1655,6 +1655,8 @@ function rerenderMapIfOpen() {
 }
 
 async function init() {
+  // o ranking do backend (pra quem não roda JS) sai: o app desenha o dele
+  document.getElementById('ssr-home')?.remove();
   // Servido pelo backend, data/reviews.ttl é o grafo VIVO do bucket;
   // no GitHub Pages/offline é a semente estática — e sem api/health o
   // app degrada pra modo só-local (escreve no aparelho, publica depois).
